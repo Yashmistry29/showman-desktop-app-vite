@@ -58,6 +58,12 @@ const MenuTemplate = [
       },
       { label: "Reset Password" },
       { type: 'separator' },
+      {
+        label: "Logout", click: () => {
+          const focusedWindow = BrowserWindow.getFocusedWindow();
+          focusedWindow?.webContents.send('Logout');
+        }
+      },
       isMac ? { role: 'close' } : { role: 'quit' }
     ]
   },

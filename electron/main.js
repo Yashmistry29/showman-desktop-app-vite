@@ -18,29 +18,33 @@ const __dirname = dirname(__filename);
 let localMainWindow;
 let localChildWindow;
 let localHomePageWindow;
+let loginWindowTransition = false;
 
-const createWindow = () => {
-  localChildWindow = new BrowserWindow({
+const createWindow = (parent = localMainWindow) => {
+  const loginWindow = new BrowserWindow({
     height: 500,
     width: 400,
     show: false,
-    parent: localMainWindow,
+    ...(parent ? { parent } : {}),
     maximizable: false,
     webPreferences: {
       nodeIntegration: true,
       contextIsolation: false
     }
   });
+  localChildWindow = loginWindow;
 
   isDev
-    ? localChildWindow.loadURL('http://localhost:5173/#/')
-    : localChildWindow.loadFile(path.join(__dirname, '../dist/index.html'));
+    ? loginWindow.loadURL('http://localhost:5173/#/')
+    : loginWindow.loadFile(path.join(__dirname, '../dist/index.html'));
 
-  localChildWindow.setMenu(null);
-  localChildWindow.show();
+  loginWindow.setMenu(null);
+  loginWindow.show();
 
-  localChildWindow.on('closed', () => {
-    localChildWindow = null;
+  loginWindow.on('closed', () => {
+    if (localChildWindow === loginWindow) {
+      localChildWindow = null;
+    }
   });
 };
 
@@ -63,7 +67,10 @@ app.on('activate', () => {
 
 ipcMain.on('Authenticated', (e, args) => {
   if (args) {
-    localChildWindow?.close();
+    loginWindowTransition = false;
+    const loginWindow = localChildWindow;
+    localChildWindow = null;
+    loginWindow?.close();
 
     localHomePageWindow = new BrowserWindow({
       height: 750,
@@ -92,6 +99,7 @@ ipcMain.on('Authenticated', (e, args) => {
 ipcMain.on('Timeout', (e, args) => {
   if (args) {
     localHomePageWindow?.close();
+    localHomePageWindow = null;
 
     localMainWindow = new BrowserWindow({
       show: false,
@@ -109,6 +117,25 @@ ipcMain.on('Timeout', (e, args) => {
     localMainWindow.maximize();
     localMainWindow.show();
   }
+});
+
+ipcMain.on('Unauthenticated', () => {
+  if (loginWindowTransition) return;
+  loginWindowTransition = true;
+
+  const mainWindowToClose = localMainWindow;
+  const homePageWindowToClose = localHomePageWindow;
+  const childWindowToClose = localChildWindow;
+
+  localMainWindow = null;
+  localHomePageWindow = null;
+  localChildWindow = null;
+
+  createWindow(null);
+
+  childWindowToClose?.close();
+  homePageWindowToClose?.close();
+  mainWindowToClose?.close();
 });
 
 ipcMain.on('jobDetails', (e, data) => {

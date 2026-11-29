@@ -6,14 +6,17 @@ import React, {
 import mainlogo from "../images/SM_Logo.png";
 import { validateSignin } from "../utils/Validation/FormValidation";
 import { LoginForm } from "../utils/Data/InitialValues";
-import { sendRequest } from "../utils/Helpers/HelpersMethod";
+import { sendRequest, storeAuthTokens } from "../utils/Helpers/HelpersMethod";
 import { CssChildTextField as CssTextField } from "../components/FormElements/TextfieldForm";
 import { toast, ToastContainer } from 'react-toastify';
+import { useLocation, useNavigate } from "react-router-dom";
 const electron = window.require("electron");
 
 const Login = () => {
 
   const ipcRenderer = electron.ipcRenderer;
+  const navigate = useNavigate();
+  const location = useLocation();
   const [data, setData] = useState(LoginForm);
   const [errors, setErrors] = useState({});
   const [keyPress, setKeyPress] = useState('');
@@ -33,7 +36,12 @@ const Login = () => {
       sendRequest("/user/sessions", "POST", data)
         .then(res => {
           if (res.success) {
-            ipcRenderer.send('Authenticated', true);
+            storeAuthTokens(res);
+            if (location.pathname === "/login") {
+              navigate("/dashboard", { replace: true });
+            } else {
+              ipcRenderer.send('Authenticated', true);
+            }
           } else {
             toast.error(res.message, {
               position: "bottom-center",
@@ -44,10 +52,13 @@ const Login = () => {
               draggable: false,
               theme: "colored",
             });
-            ipcRenderer.send('Authenticated', false);
           }
         }).catch((err) => {
-          console.log(err);
+          toast.error(err.message || "Unable to log in", {
+            position: "bottom-center",
+            autoClose: 3000,
+            theme: "colored",
+          });
         });
     }
     else {
