@@ -5,7 +5,6 @@ import CustomerMeasurement from '../components/MeasurementElements/CustomerMeasu
 import { CssTextField } from '../components/FormElements/TextfieldForm';
 import { ToastContainer } from 'react-toastify';
 // import '../styles/dashboard.scss';
-const electron = window.require("electron");
 import { useMeasurement } from '../components/context/MeasurementContext';
 
 function Measurement() {

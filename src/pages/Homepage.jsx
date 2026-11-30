@@ -1,13 +1,12 @@
 import React from 'react'
 import { CircularProgress } from '@mui/material';
 import mainlogo from "../images/SM_Logo.png";
-const electron = window.require("electron");
 
 function Homepage() {
 
   React.useEffect(() => {
     const timer = setTimeout(() => {
-      electron.ipcRenderer.send('Timeout', true);
+      window.showman.openDashboard();
     }, 3000);
     return () => clearTimeout(timer);
   }, [])

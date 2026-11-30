@@ -1,10 +1,12 @@
 import electron from 'electron';
 import path from 'path';
 import isDev from 'electron-is-dev';
-import { fileURLToPath } from 'url';
+import { fileURLToPath, pathToFileURL } from 'url';
 import { dirname } from 'path';
+import process from 'node:process';
 // import { exec } from 'child_process';
-import { menu, printMenu, mainWindow, childWindow, HomePageWindow } from './component.js';
+import { menu, printMenu, setAuthRole } from './component.js';
+import { createAuthService } from './authService.js';
 
 
 const app = electron.app;
@@ -19,6 +21,7 @@ let localMainWindow;
 let localChildWindow;
 let localHomePageWindow;
 let loginWindowTransition = false;
+let authService;
 
 const createWindow = (parent = localMainWindow) => {
   const loginWindow = new BrowserWindow({
@@ -28,8 +31,10 @@ const createWindow = (parent = localMainWindow) => {
     ...(parent ? { parent } : {}),
     maximizable: false,
     webPreferences: {
-      nodeIntegration: true,
-      contextIsolation: false
+      nodeIntegration: false,
+      contextIsolation: true,
+      sandbox: true,
+      preload: path.join(__dirname, 'preload.cjs')
     }
   });
   localChildWindow = loginWindow;
@@ -49,7 +54,46 @@ const createWindow = (parent = localMainWindow) => {
 };
 
 app.whenReady().then(() => {
+  authService = createAuthService({
+    storagePath: path.join(app.getPath('userData'), 'auth-session.bin'),
+    encryption: electron.safeStorage,
+    onStateChanged: (state) => {
+      setAuthRole(state.role);
+      for (const window of BrowserWindow.getAllWindows()) {
+        if (!window.isDestroyed() && !window.webContents.isDestroyed()) {
+          window.webContents.send('AuthStateChanged', state);
+        }
+      }
+    }
+  });
   createWindow();
+});
+
+const handleAuthIPC = (channel, handler) => {
+  ipcMain.handle(channel, async (event, args) => {
+    try {
+      const senderUrl = new URL(event.senderFrame.url);
+      senderUrl.hash = '';
+      senderUrl.search = '';
+      const expectedUrl = isDev
+        ? 'http://localhost:5173/'
+        : pathToFileURL(path.join(__dirname, '../dist/index.html')).href;
+      if (event.senderFrame !== event.sender.mainFrame || senderUrl.href !== expectedUrl) {
+        throw new Error('Authentication IPC is restricted to the application main frame');
+      }
+      await app.whenReady();
+      return await handler(args);
+    } catch (error) {
+      console.error(`${channel} failed:`, error);
+      throw error;
+    }
+  });
+};
+
+handleAuthIPC('GetAuthState', () => authService.getAuthState());
+handleAuthIPC('ApiRequest', async (args) => {
+  const data = await authService.request(args);
+  return { data, authState: await authService.getAuthState() };
 });
 
 app.on('window-all-closed', () => {
@@ -78,8 +122,10 @@ ipcMain.on('Authenticated', (e, args) => {
       maximizable: false,
       frame: false,
       webPreferences: {
-        nodeIntegration: true,
-        contextIsolation: false
+        nodeIntegration: false,
+        contextIsolation: true,
+        sandbox: true,
+        preload: path.join(__dirname, 'preload.cjs')
       }
     });
 
@@ -97,15 +143,17 @@ ipcMain.on('Authenticated', (e, args) => {
 });
 
 ipcMain.on('Timeout', (e, args) => {
-  if (args) {
+  if (args && !loginWindowTransition) {
     localHomePageWindow?.close();
     localHomePageWindow = null;
 
     localMainWindow = new BrowserWindow({
       show: false,
       webPreferences: {
-        nodeIntegration: true,
-        contextIsolation: false
+        nodeIntegration: false,
+        contextIsolation: true,
+        sandbox: true,
+        preload: path.join(__dirname, 'preload.cjs')
       }
     });
 
@@ -122,10 +170,9 @@ ipcMain.on('Timeout', (e, args) => {
 ipcMain.on('Unauthenticated', () => {
   if (loginWindowTransition) return;
   loginWindowTransition = true;
+  setAuthRole('user');
 
-  const mainWindowToClose = localMainWindow;
-  const homePageWindowToClose = localHomePageWindow;
-  const childWindowToClose = localChildWindow;
+  const windowsToClose = BrowserWindow.getAllWindows();
 
   localMainWindow = null;
   localHomePageWindow = null;
@@ -133,18 +180,24 @@ ipcMain.on('Unauthenticated', () => {
 
   createWindow(null);
 
-  childWindowToClose?.close();
-  homePageWindowToClose?.close();
-  mainWindowToClose?.close();
+  // Keep the new login window alive, but discard every previous window,
+  // including menu-created windows and forms with unload prompts.
+  for (const window of windowsToClose) {
+    if (!window.isDestroyed()) window.destroy();
+  }
 });
 
 ipcMain.on('jobDetails', (e, data) => {
+  if (loginWindowTransition) return;
+
   localChildWindow = new BrowserWindow({
     parent: localMainWindow,
     show: false,
     webPreferences: {
-      nodeIntegration: true,
-      contextIsolation: false
+      nodeIntegration: false,
+      contextIsolation: true,
+      sandbox: true,
+      preload: path.join(__dirname, 'preload.cjs')
     }
   });
 
@@ -159,7 +212,7 @@ ipcMain.on('jobDetails', (e, data) => {
   localChildWindow.show();
 });
 
-ipcMain.handle('Restore', () => {
+ipcMain.handle('Restore', async (event) => {
   const restoreResult = dialog.showOpenDialogSync({
     title: 'Open File ...',
     filters: [
@@ -168,5 +221,18 @@ ipcMain.handle('Restore', () => {
     ],
     properties: ['openFile']
   });
-  return restoreResult;
+  if (!restoreResult?.length) return;
+
+  const confirmation = await dialog.showMessageBox(BrowserWindow.fromWebContents(event.sender), {
+    type: 'warning',
+    title: 'Confirm database restore',
+    message: 'Replace existing database data?',
+    detail: `Selected backup: ${path.basename(restoreResult[0])}\n\nThis will replace existing price, customer, job, and user records. Data not included in the backup will be lost. Continue only if you have a verified backup.`,
+    buttons: ['Cancel', 'Restore'],
+    defaultId: 0,
+    cancelId: 0,
+    noLink: true
+  });
+
+  return confirmation.response === 1 ? restoreResult : undefined;
 });

@@ -19,7 +19,7 @@ const MenuTemplate = [
     label: "File",
     submenu: [
       {
-        label: "New Admin",
+        label: "New User",
         accelerator: "CmdOrCtrl+D",
         click: () => {
           childWindow = new BrowserWindow({
@@ -28,7 +28,12 @@ const MenuTemplate = [
             parent: mainWindow,
             show: false,
             maximizable: false,
-            webPreferences: { nodeIntegration: true, contextIsolation: false }
+            webPreferences: {
+              nodeIntegration: false,
+              contextIsolation: true,
+              sandbox: true,
+              preload: path.join(__dirname, 'preload.cjs')
+            }
           });
           childWindow.setMenu(null);
           isDev
@@ -39,7 +44,9 @@ const MenuTemplate = [
       },
       { type: 'separator' },
       {
+        id: "backup-restore",
         label: "Backup/Restore",
+        enabled: false,
         click: () => {
           childWindow = new BrowserWindow({
             height: 200,
@@ -47,7 +54,12 @@ const MenuTemplate = [
             parent: mainWindow,
             show: false,
             maximizable: false,
-            webPreferences: { nodeIntegration: true, contextIsolation: false }
+            webPreferences: {
+              nodeIntegration: false,
+              contextIsolation: true,
+              sandbox: true,
+              preload: path.join(__dirname, 'preload.cjs')
+            }
           });
           childWindow.setMenu(null);
           isDev
@@ -80,7 +92,12 @@ const MenuTemplate = [
             parent: mainWindow,
             show: false,
             maximizable: false,
-            webPreferences: { nodeIntegration: true, contextIsolation: false }
+            webPreferences: {
+              nodeIntegration: false,
+              contextIsolation: true,
+              sandbox: true,
+              preload: path.join(__dirname, 'preload.cjs')
+            }
           });
           childWindow.setMenu(null);
           isDev
@@ -96,7 +113,12 @@ const MenuTemplate = [
           childWindow = new BrowserWindow({
             parent: mainWindow,
             show: false,
-            webPreferences: { nodeIntegration: true, contextIsolation: false }
+            webPreferences: {
+              nodeIntegration: false,
+              contextIsolation: true,
+              sandbox: true,
+              preload: path.join(__dirname, 'preload.cjs')
+            }
           });
           childWindow.setMenu(null);
           isDev
@@ -110,7 +132,19 @@ const MenuTemplate = [
         label: "Create/Update Employee",
         accelerator: "CmdOrCtrl+E",
         click: () => {
-          childWindow = new BrowserWindow({ height: 650, width: 800, parent: mainWindow, show: false, maximizable: false, webPreferences: { nodeIntegration: true, contextIsolation: false } });
+          childWindow = new BrowserWindow({
+            height: 650,
+            width: 800,
+            parent: mainWindow,
+            show: false,
+            maximizable: false,
+            webPreferences: {
+              nodeIntegration: false,
+              contextIsolation: true,
+              sandbox: true,
+              preload: path.join(__dirname, 'preload.cjs')
+            }
+          });
           childWindow.setMenu(null);
           isDev ?
             childWindow.loadURL('http://localhost:5173/#/employee') :
@@ -129,7 +163,12 @@ const MenuTemplate = [
             parent: mainWindow,
             maximizable: false,
             show: false,
-            webPreferences: { nodeIntegration: true, contextIsolation: false }
+            webPreferences: {
+              nodeIntegration: false,
+              contextIsolation: true,
+              sandbox: true,
+              preload: path.join(__dirname, 'preload.cjs')
+            }
           });
           childWindow.setMenu(null);
           isDev
@@ -183,10 +222,15 @@ const printMenuTemplate = [
 const menu = Menu.buildFromTemplate(MenuTemplate);
 const printMenu = Menu.buildFromTemplate(printMenuTemplate);
 
+const setAuthRole = (role) => {
+  menu.getMenuItemById("backup-restore").enabled = role === "admin";
+};
+
 export {
   menu,
   printMenu,
   mainWindow,
   childWindow,
-  HomePageWindow
+  HomePageWindow,
+  setAuthRole
 };

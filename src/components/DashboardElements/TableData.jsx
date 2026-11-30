@@ -16,11 +16,9 @@ import CloseIcon from '@mui/icons-material/Close';
 import DoneIcon from '@mui/icons-material/Done';
 import { sendRequest } from '../../utils/Helpers/HelpersMethod'
 import { toast, ToastContainer } from 'react-toastify';
-const electron = window.require("electron");
 
 
 const CollapsibleRows = (props) => {
-  // const ipcRenderer = electron.ipcRenderer();
   const { CustomerData, data, handleDelete, index } = props;
   const [open, setOpen] = React.useState(false);
   const [activateDelete, setActivateDelete] = React.useState(false);
@@ -30,7 +28,7 @@ const CollapsibleRows = (props) => {
 
   const HandleClick = () => {
     // console.log(data, CustomerData)
-    electron.ipcRenderer.send('jobDetails', ({ job_id: data.job_id, c_id: CustomerData.c_id }));
+    window.showman.openJob({ job_id: data.job_id, c_id: CustomerData.c_id });
   }
 
   return (

@@ -20,56 +20,90 @@ import Print from './pages/Print';
 import BackupRestore from './pages/BackupRestore';
 import { MeasurementProvider } from './components/context/MeasurementContext';
 import {
-  clearAuthTokens,
+  getAuthRole,
   hasAuthTokens,
+  initializeAuthState,
   sendRequest,
 } from './utils/Helpers/HelpersMethod';
+import { toast } from 'react-toastify';
 
-const ipcRenderer = window.require("electron").ipcRenderer;
-
-function ProtectedRoute({ children }) {
+function ProtectedRoute({ children, adminOnly = false }) {
   const [authenticated, setAuthenticated] = useState(hasAuthTokens);
+  const [role, setRole] = useState(getAuthRole);
 
   useEffect(() => {
     const handleAuthExpired = () => {
       setAuthenticated(false);
-      ipcRenderer.send('Unauthenticated');
+      window.showman.unauthenticated();
+    };
+    const handleAuthChanged = () => {
+      setAuthenticated(hasAuthTokens());
+      setRole(getAuthRole());
     };
     window.addEventListener("showman:auth-expired", handleAuthExpired);
-    return () => window.removeEventListener("showman:auth-expired", handleAuthExpired);
+    window.addEventListener("showman:auth-changed", handleAuthChanged);
+    return () => {
+      window.removeEventListener("showman:auth-expired", handleAuthExpired);
+      window.removeEventListener("showman:auth-changed", handleAuthChanged);
+    };
   }, []);
 
   useEffect(() => {
     if (!authenticated) {
-      ipcRenderer.send('Unauthenticated');
+      window.showman.unauthenticated();
     }
   }, [authenticated]);
 
-  return authenticated ? children : <Navigate to="/login" replace />;
+  if (!authenticated) return <Navigate to="/login" replace />;
+  if (adminOnly && role !== "admin") {
+    return <p role="alert" className="m-8 text-red-950">Administrator access is required.</p>;
+  }
+  return children;
 }
 
 function App() {
+  const [authReady, setAuthReady] = useState(false);
+  const [authError, setAuthError] = useState('');
+
   useEffect(() => {
+    let active = true;
+    initializeAuthState().then(() => {
+      if (active) setAuthReady(true);
+    }).catch(error => {
+      console.error('Unable to initialize secure authentication:', error);
+      if (active) setAuthError(error.message);
+    });
     const handleLogout = async () => {
       try {
-        const refreshToken = localStorage.getItem("showmanRefreshToken");
-        const response = await sendRequest('/user/sessions', 'DELETE', {
-          refreshToken,
-        });
+        const response = await sendRequest('/user/sessions', 'DELETE');
         if (!response.success) {
           console.error("Unable to revoke the refresh session:", response.message);
+          toast.error(response.message);
         }
       } catch (error) {
-        console.error("Unable to contact the server to sign out:", error);
+        console.error("Unable to sign out:", error);
+        toast.error(error.message);
       } finally {
-        clearAuthTokens();
-        ipcRenderer.send('Unauthenticated');
+        if (!hasAuthTokens()) window.showman.unauthenticated();
       }
     };
 
-    ipcRenderer.on('Logout', handleLogout);
-    return () => ipcRenderer.removeListener('Logout', handleLogout);
+    const unsubscribeLogout = window.showman.onLogout(handleLogout);
+    return () => {
+      active = false;
+      unsubscribeLogout();
+    };
   }, []);
+
+  if (authError) {
+    return (
+      <div className="m-8 text-red-950">
+        <p role="alert">Unable to initialize secure authentication: {authError}</p>
+        <button onClick={() => window.location.reload()}>Retry</button>
+      </div>
+    );
+  }
+  if (!authReady) return <p role="status" className="m-8">Loading session...</p>;
 
   return (
     <React.Fragment>
@@ -77,7 +111,7 @@ function App() {
         <Routes>
           <Route exact path="/" element={<Login />} />
           <Route path="/login" element={<Login />} />
-          <Route path="/signup" element={<Signup />} />
+          <Route path="/signup" element={<ProtectedRoute><Signup /></ProtectedRoute>} />
           <Route path="/homepage" element={<ProtectedRoute><Homepage /></ProtectedRoute>} />
           <Route path="/dashboard" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
           <Route path="/employee" element={<ProtectedRoute><Employee /></ProtectedRoute>} />
@@ -91,7 +125,7 @@ function App() {
           <Route path="/customer" element={<ProtectedRoute><Customer /></ProtectedRoute>} />
           <Route path="/price" element={<ProtectedRoute><Price /></ProtectedRoute>} />
           <Route path="/print" element={<ProtectedRoute><Print /></ProtectedRoute>} />
-          <Route path="/backupandrestore" element={<ProtectedRoute><BackupRestore /></ProtectedRoute>} />
+          <Route path="/backupandrestore" element={<ProtectedRoute adminOnly><BackupRestore /></ProtectedRoute>} />
         </Routes>
       </Router>
     </React.Fragment>

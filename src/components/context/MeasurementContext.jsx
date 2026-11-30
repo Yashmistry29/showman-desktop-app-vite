@@ -3,7 +3,6 @@ import { sendRequest } from '../../utils/Helpers/HelpersMethod';
 import {jobData as initialJobData,checked } from '../../utils/Data/InitialValues';
 import { ValidateCustomer, validateDate, validatePantData, validateShirtData } from '../../utils/Validation/FormValidation';
 import { toast } from 'react-toastify';
-const electron = window.require('electron');
 
 
 const MeasurementContext = createContext();
@@ -119,7 +118,7 @@ export const MeasurementProvider = ({ children }) => {
           theme: "colored",
         });
         ResetData();
-        electron.ipcRenderer.send('jobDetails', ({ job_id: data.job_id, c_id: customerData.c_id }));
+        window.showman.openJob({ job_id: data.job_id, c_id: customerData.c_id });
       } else {
         toast.error(res.message, {
           position: "top-right",

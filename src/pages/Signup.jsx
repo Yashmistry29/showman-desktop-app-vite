@@ -22,7 +22,6 @@ const Signup = () => {
     // console.log(validationErrors, isValid);
     setErrors(validationErrors);
     if (isValid) {
-      console.log(data);
       sendRequest("/user/accounts", "POST", data)
         .then(res => {
           if (res.success) {
@@ -35,9 +34,11 @@ const Signup = () => {
               draggable: true,
             });
             handleReset();
+          } else {
+            toast.error(res.message || "Unable to create account");
           }
         }).catch((err) => {
-          console.log(err);
+          toast.error(err.message || "Unable to create account");
         });
     }
     else {
@@ -45,7 +46,7 @@ const Signup = () => {
     }
   };
 
-  const handleReset = (e) => {
+  const handleReset = () => {
     setData(resetData);
   }
 
@@ -68,6 +69,7 @@ const Signup = () => {
           <p
             className='text-red-950 tracking-wide title-font'
           >Showman <span className="black">Tailors</span></p>
+          <p className="text-sm">New accounts have user access. Administrator roles must be assigned in the backend.</p>
         </div>
         <div className="flex flex-col w-4/10">
           <CssTextField
